@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Verify Signature — ProxySign</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<!-- Simple navbar for unauthenticated access too -->
+<header style="background:var(--surface);border-bottom:1px solid var(--border);padding:.8rem 1.5rem;display:flex;align-items:center;justify-content:space-between;">
+  <a href="/index.html" style="font-size:1.1rem;font-weight:700;color:var(--primary);text-decoration:none;">🔐 ProxySign</a>
+  <div style="display:flex;gap:.5rem;" id="nav-auth-btns">
+    <a href="/login.html" class="btn btn-secondary btn-sm">Login</a>
+  </div>
+</header>
+<div id="navbar-extra"></div>
+
+<div class="page-header">
+  <div class="container">
+    <h1>🔍 Verify Signature</h1>
+    <p>Upload a document and its signature to verify authenticity — no login required</p>
+  </div>
+</div>
+
+<main class="container" style="padding:2rem 1.5rem; max-width:750px; margin:0 auto;">
+
+  <div class="card">
+    <div class="card-header"><h2>Signature Verification</h2></div>
+    <div id="verify-alert"></div>
+
+    <div class="alert alert-info" style="font-size:.83rem;margin-bottom:1.25rem;">
+      <span class="alert-icon">ℹ️</span>
+      <span>The system will verify: document integrity (SHA-256), delegation warrant signature (RSA), proxy signature (RSA), and delegation status.</span>
+    </div>
+
+    <!-- Document upload -->
+    <div class="form-group">
+      <label>Document File</label>
+      <div class="upload-zone" id="doc-zone" onclick="document.getElementById('doc-input').click()">
+        <div class="upload-icon">📄</div>
+        <div class="upload-text">Click to select the document</div>
+        <div class="upload-hint">The original PDF, DOCX, or TXT that was signed</div>
+        <div class="upload-selected" id="doc-name" style="display:none;"></div>
+      </div>
+      <input type="file" id="doc-input" accept=".pdf,.docx,.txt" style="display:none;" onchange="setDoc(this)">
+    </div>
+
+    <!-- Signature input -->
+    <div class="form-group">
+      <label for="sig-input">Signature (Hex String)</label>
+      <textarea id="sig-input" class="form-control" rows="4"
+        placeholder="Paste the full hex signature here…"></textarea>
+      <div class="form-hint">The hex string obtained from the Sign page (copy signature button).</div>
+    </div>
+
+    <button class="btn btn-primary btn-block" id="verify-btn" onclick="doVerify()">
+      🔍 Verify Signature
+    </button>
+
+    <!-- Result -->
+    <div id="verify-result"></div>
+  </div>
+
+  <!-- How it works -->
+  <div class="card" style="margin-top:1.5rem;">
+    <div class="card-header"><h2>Verification Process</h2></div>
+    <div style="font-size:.88rem;color:var(--text-muted);">
+      <div style="display:grid;gap:.75rem;">
+        <div style="display:flex;gap:.75rem;align-items:flex-start;">
+          <span style="font-size:1.3rem;">1️⃣</span>
+          <div><strong>Document Integrity</strong><br>SHA-256 hash of uploaded file is recomputed and compared to the stored hash.</div>
+        </div>
+        <div style="display:flex;gap:.75rem;align-items:flex-start;">
+          <span style="font-size:1.3rem;">2️⃣</span>
+          <div><strong>Warrant Signature</strong><br>The delegation warrant's RSA signature is verified against the Original Signer's public key.</div>
+        </div>
+        <div style="display:flex;gap:.75rem;align-items:flex-start;">
+          <span style="font-size:1.3rem;">3️⃣</span>
+          <div><strong>Proxy Signature</strong><br>The proxy signature is verified against the Proxy Signer's public key, confirming it was created by them.</div>
+        </div>
+        <div style="display:flex;gap:.75rem;align-items:flex-start;">
+          <span style="font-size:1.3rem;">4️⃣</span>
+          <div><strong>Delegation Status</strong><br>Checks that the delegation is not REVOKED, confirming the Original Signer hasn't withdrawn authority.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<script src="/js/utils.js"></script>
+<script>
+let selectedDoc = null;
+
+// Update nav if logged in
+getSession().then(user => {
+  if (user) {
+    document.getElementById('nav-auth-btns').innerHTML =
+      `<a href="/dashboard.html" class="btn btn-secondary btn-sm">Dashboard</a>`;
+  }
+});
+
+function setDoc(input) {
+  selectedDoc = input.files[0];
+  if (!selectedDoc) return;
+  const nameEl = document.getElementById('doc-name');
+  nameEl.style.display = 'block';
+  nameEl.textContent   = `📎 ${selectedDoc.name}`;
+  clearAlert('verify-alert');
+  document.getElementById('verify-result').innerHTML = '';
+}
+
+// Drag-and-drop
+const zone = document.getElementById('doc-zone');
+zone.addEventListener('dragover',  e => { e.preventDefault(); zone.classList.add('drag-over'); });
+zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+zone.addEventListener('drop', e => {
+  e.preventDefault(); zone.classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file) { selectedDoc = file; document.getElementById('doc-name').style.display='block'; document.getElementById('doc-name').textContent=`📎 ${file.name}`; }
+});
+
+async function doVerify() {
+  clearAlert('verify-alert');
+  document.getElementById('verify-result').innerHTML = '';
+  const sigHex = document.getElementById('sig-input').value.trim();
+  const btn    = document.getElementById('verify-btn');
+
+  if (!selectedDoc) { showAlert('verify-alert', 'Please select the document file.', 'warning'); return; }
+  if (!sigHex)      { showAlert('verify-alert', 'Please paste the signature hex string.', 'warning'); return; }
+
+  setLoading(btn, true);
+  const fd = new FormData();
+  fd.append('file',      selectedDoc);
+  fd.append('signature', sigHex);
+
+  const res  = await fetch('/api/verify', { method: 'POST', body: fd });
+  const data = await res.json();
+  setLoading(btn, false, '🔍 Verify Signature');
+
+  renderResult(data);
+}
+
+function renderResult(data) {
+  const el   = document.getElementById('verify-result');
+  const valid = data.valid;
+
+  let metaHtml = '';
+  if (data.detail) {
+    const d = data.detail;
+    const rows = [
+      ['Document',          d.document_filename || '—'],
+      ['Original Signer',   d.original_signer   || '—'],
+      ['Proxy Signer',      d.proxy_signer       || '—'],
+      ['Signed On',         formatDate(d.signing_date)],
+      ['Delegation Status', d.delegation_status  || '—'],
+      ['Valid From',        formatDate(d.delegation_valid_from)],
+      ['Valid To',          formatDate(d.delegation_valid_to)],
+      ['Permission',        d.permission         || '—'],
+    ];
+    metaHtml = `<div class="verify-meta">
+      ${rows.map(([k,v]) => `
+        <div class="verify-meta-row">
+          <span class="key">${k}</span>
+          <span class="val">${escHtml(String(v))}</span>
+        </div>`).join('')}
+      ${d.delegation_note ? `<div class="alert alert-warning" style="margin-top:.75rem;font-size:.83rem;"><span class="alert-icon">⚠️</span>${d.delegation_note}</div>` : ''}
+    </div>`;
+  }
+
+  el.innerHTML = `
+    <div class="verify-result ${valid ? 'valid' : 'invalid'}">
+      <div class="result-icon">${valid ? '✅' : '❌'}</div>
+      <div class="result-title">${valid ? 'VALID SIGNATURE' : 'INVALID SIGNATURE'}</div>
+      <div style="font-size:.9rem;color:var(--text-muted);">${escHtml(data.message || '')}</div>
+      ${metaHtml}
+    </div>`;
+}
+</script>
+</body>
+</html>

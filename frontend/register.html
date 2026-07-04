@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Register — ProxySign</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="auth-wrapper">
+  <div class="auth-card">
+    <div class="auth-logo">
+      <div class="logo-icon">🔐</div>
+      <h1>Create Account</h1>
+      <p>Join ProxySign — your RSA keys will be generated automatically</p>
+    </div>
+
+    <div id="alert-box"></div>
+
+    <div class="form-group">
+      <label for="name">Full Name</label>
+      <input type="text" id="name" class="form-control" placeholder="Alice Johnson">
+    </div>
+    <div class="form-group">
+      <label for="email">Email Address</label>
+      <input type="email" id="email" class="form-control" placeholder="you@example.com">
+    </div>
+    <div class="form-group">
+      <label for="password">Password</label>
+      <input type="password" id="password" class="form-control" placeholder="Min 6 characters">
+    </div>
+
+    <div class="form-group">
+      <label>Select Your Role</label>
+      <div class="role-options">
+        <div class="role-option">
+          <input type="radio" id="role-os" name="role" value="original_signer" checked>
+          <label for="role-os">
+            <span class="role-icon">🧑‍💼</span>
+            <strong>Original Signer</strong>
+            <span style="font-size:.78rem;color:var(--text-muted);">Create delegations &amp; revoke</span>
+          </label>
+        </div>
+        <div class="role-option">
+          <input type="radio" id="role-ps" name="role" value="proxy_signer">
+          <label for="role-ps">
+            <span class="role-icon">🤝</span>
+            <strong>Proxy Signer</strong>
+            <span style="font-size:.78rem;color:var(--text-muted);">Sign documents on behalf</span>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="alert alert-info" style="font-size:.83rem;">
+      <span class="alert-icon">🔑</span>
+      <span>A 2048-bit RSA key-pair will be generated automatically when you register.</span>
+    </div>
+
+    <button class="btn btn-primary btn-block" id="reg-btn" onclick="doRegister()">
+      Create Account
+    </button>
+
+    <div class="auth-footer">
+      Already have an account? <a href="/login.html">Sign in</a><br>
+      <a href="/index.html" style="color:var(--text-muted);">← Back to Home</a>
+    </div>
+  </div>
+</div>
+
+<script src="/js/utils.js"></script>
+<script>
+  getSession().then(user => { if (user) window.location.href = '/dashboard.html'; });
+
+  async function doRegister() {
+    clearAlert('alert-box');
+    const name     = document.getElementById('name').value.trim();
+    const email    = document.getElementById('email').value.trim();
+    const password = document.getElementById('password').value;
+    const role     = document.querySelector('input[name="role"]:checked')?.value;
+    const btn      = document.getElementById('reg-btn');
+
+    if (!name || !email || !password || !role) {
+      showAlert('alert-box', 'All fields are required.', 'warning');
+      return;
+    }
+    if (password.length < 6) {
+      showAlert('alert-box', 'Password must be at least 6 characters.', 'warning');
+      return;
+    }
+
+    setLoading(btn, true);
+    try {
+      const res  = await fetch('/api/register', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ name, email, password, role })
+      });
+      const data = await res.json();
+
+      if (res.ok) {
+        showAlert('alert-box', '✅ Registration successful! RSA keys generated. Redirecting to login…', 'success');
+        setTimeout(() => window.location.href = '/login.html', 2000);
+      } else {
+        showAlert('alert-box', data.error || 'Registration failed.', 'danger');
+        setLoading(btn, false, 'Create Account');
+      }
+    } catch {
+      showAlert('alert-box', 'Server error. Is Flask running?', 'danger');
+      setLoading(btn, false, 'Create Account');
+    }
+  }
+</script>
+</body>
+</html>

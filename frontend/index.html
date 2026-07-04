@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ProxySign — Secure Document Authorization</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .steps { background: var(--surface); padding: 4rem 1.5rem; }
+    .steps h2 { text-align:center; font-size:1.7rem; margin-bottom:.5rem; }
+    .steps .subtitle { text-align:center; color:var(--text-muted); margin-bottom:2.5rem; }
+    .steps-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:1.5rem; max-width:1000px; margin:0 auto; }
+    .step-card { text-align:center; padding:1.5rem; }
+    .step-num { width:44px; height:44px; border-radius:50%; background:var(--primary); color:#fff; font-size:1.1rem; font-weight:700; display:flex; align-items:center; justify-content:center; margin:0 auto .75rem; }
+    .step-card h3 { font-size:1rem; font-weight:600; margin-bottom:.35rem; }
+    .step-card p  { font-size:.85rem; color:var(--text-muted); }
+    footer { background:var(--text); color:#fff; text-align:center; padding:1.75rem; font-size:.9rem; opacity:.9; }
+    .cta { background:linear-gradient(135deg,var(--primary) 0%,var(--secondary) 100%); color:#fff; text-align:center; padding:4rem 1.5rem; }
+    .cta h2 { font-size:1.8rem; margin-bottom:.75rem; }
+    .cta p   { margin-bottom:2rem; opacity:.88; }
+  </style>
+</head>
+<body>
+
+<!-- Simple top bar -->
+<header style="background:var(--surface);border-bottom:1px solid var(--border);padding:.75rem 1.5rem;display:flex;align-items:center;justify-content:space-between;">
+  <div style="font-size:1.15rem;font-weight:700;color:var(--primary);">🔐 ProxySign</div>
+  <div style="display:flex;gap:.5rem;">
+    <a href="/login.html"    class="btn btn-secondary btn-sm">Login</a>
+    <a href="/register.html" class="btn btn-primary   btn-sm">Register</a>
+  </div>
+</header>
+
+<!-- Hero -->
+<section class="hero">
+  <h1>Proxy Signature Based<br>Secure Document Authorization</h1>
+  <p>Delegate signing authority securely using RSA cryptography. Issue warrants, sign documents, and verify authenticity — all cryptographically guaranteed.</p>
+  <div class="hero-btns">
+    <a href="/register.html" class="btn btn-white">🚀 Get Started</a>
+    <a href="/verify.html"   class="btn btn-outline">🔍 Verify a Document</a>
+  </div>
+</section>
+
+<!-- Features -->
+<section class="features container" style="padding-top:3.5rem;padding-bottom:3.5rem;">
+  <h2>Key Features</h2>
+  <p class="subtitle">Everything you need to implement a secure proxy signature workflow</p>
+  <div class="features-grid">
+    <div class="feature-card">
+      <div class="feature-icon">🔑</div>
+      <h3>RSA Key Generation</h3>
+      <p>Every user gets a 2048-bit RSA key-pair on registration. Public keys stored in the database; private keys secured locally.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">📜</div>
+      <h3>Signed Delegation Warrants</h3>
+      <p>Original Signers create warrants defining proxy authority, start/end dates, and permissions — signed with their private key.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">✍️</div>
+      <h3>Proxy Document Signing</h3>
+      <p>Proxy Signers create signatures bound to both the document hash and the delegation warrant using their RSA private key.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">✅</div>
+      <h3>Cryptographic Verification</h3>
+      <p>Anyone can verify a signature: document integrity, warrant authenticity, proxy signature validity, and delegation status.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🚫</div>
+      <h3>Revocation Control</h3>
+      <p>Original Signers can revoke delegations at any time. Revoked delegations are flagged immediately during verification.</p>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🛡️</div>
+      <h3>SHA-256 Integrity</h3>
+      <p>Every document is hashed with SHA-256. Any tampering after signing is instantly detected during the verification step.</p>
+    </div>
+  </div>
+</section>
+
+<!-- How it works -->
+<section class="steps">
+  <h2>How Proxy Signatures Work</h2>
+  <p class="subtitle">A simplified educational walkthrough of the cryptographic workflow</p>
+  <div class="steps-grid">
+    <div class="step-card">
+      <div class="step-num">1</div>
+      <h3>Key Generation</h3>
+      <p>On registration, RSA-2048 keys are generated. The public key goes to the database; the private key is saved to disk.</p>
+    </div>
+    <div class="step-card">
+      <div class="step-num">2</div>
+      <h3>Create Delegation</h3>
+      <p>Original Signer creates a warrant (JSON) specifying the proxy, dates, and permissions, then signs it with their private key.</p>
+    </div>
+    <div class="step-card">
+      <div class="step-num">3</div>
+      <h3>Sign Document</h3>
+      <p>Proxy Signer signs the SHA-256 document hash combined with the warrant hash, binding both together cryptographically.</p>
+    </div>
+    <div class="step-card">
+      <div class="step-num">4</div>
+      <h3>Verify Signature</h3>
+      <p>Verifier uploads the document + signature. The system checks document integrity, warrant validity, and proxy signature math.</p>
+    </div>
+  </div>
+</section>
+
+<!-- CTA -->
+<section class="cta">
+  <h2>Ready to get started?</h2>
+  <p>Register as an Original Signer to create delegations, or as a Proxy Signer to sign documents.</p>
+  <div class="hero-btns">
+    <a href="/register.html" class="btn btn-white">Create an Account</a>
+    <a href="/login.html"    class="btn btn-outline">Sign In</a>
+  </div>
+</section>
+
+<footer>
+  <p>🔐 ProxySign — Proxy Signature Based Secure Document Authorization System</p>
+  <p style="margin-top:.4rem;font-size:.8rem;opacity:.7;">Capstone / Internship Project · RSA + SHA-256 · Python Flask + MySQL</p>
+</footer>
+</body>
+</html>

@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Upload Document — ProxySign</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<div id="navbar"></div>
+
+<div class="page-header">
+  <div class="container">
+    <h1>📤 Upload Document</h1>
+    <p>Upload PDF, DOCX, or TXT files for signing</p>
+  </div>
+</div>
+
+<main class="container" style="padding:2rem 1.5rem;">
+  <div class="grid-2">
+
+    <!-- Upload Form -->
+    <div class="card">
+      <div class="card-header"><h2>Upload New Document</h2></div>
+      <div id="upload-alert"></div>
+
+      <!-- Drag-and-drop zone -->
+      <div class="upload-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+        <div class="upload-icon">📄</div>
+        <div class="upload-text">Click or drag &amp; drop a file here</div>
+        <div class="upload-hint">Supported: PDF, DOCX, TXT (max 16 MB)</div>
+        <div class="upload-selected" id="file-name" style="display:none;"></div>
+      </div>
+      <input type="file" id="file-input" accept=".pdf,.docx,.txt" style="display:none;" onchange="onFileSelected(this)">
+
+      <div style="margin-top:1.25rem;">
+        <button class="btn btn-primary btn-block" id="upload-btn" onclick="uploadDoc()" disabled>
+          📤 Upload Document
+        </button>
+      </div>
+
+      <div id="hash-result" style="margin-top:1rem;"></div>
+    </div>
+
+    <!-- Uploaded Documents List -->
+    <div class="card">
+      <div class="card-header">
+        <h2>Uploaded Documents</h2>
+        <button class="btn btn-secondary btn-sm" onclick="loadDocuments()">↻ Refresh</button>
+      </div>
+      <div id="doc-list"><div class="spinner"></div></div>
+    </div>
+
+  </div>
+</main>
+
+<script src="/js/utils.js"></script>
+<script>
+let selectedFile = null;
+
+(async () => {
+  const user = await requireAuth();
+  if (!user) return;
+  buildNavbar(user, 'upload');
+  await loadDocuments();
+
+  // Drag-and-drop handlers
+  const zone = document.getElementById('drop-zone');
+  zone.addEventListener('dragover',  e => { e.preventDefault(); zone.classList.add('drag-over'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+  zone.addEventListener('drop', e => {
+    e.preventDefault(); zone.classList.remove('drag-over');
+    const file = e.dataTransfer.files[0];
+    if (file) setFile(file);
+  });
+})();
+
+function onFileSelected(input) {
+  if (input.files[0]) setFile(input.files[0]);
+}
+
+function setFile(file) {
+  const allowed = ['application/pdf',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'text/plain'];
+  const ext = file.name.split('.').pop().toLowerCase();
+  if (!['pdf','docx','txt'].includes(ext)) {
+    showAlert('upload-alert', 'Only PDF, DOCX, and TXT files are allowed.', 'danger');
+    return;
+  }
+  selectedFile = file;
+  const nameEl = document.getElementById('file-name');
+  nameEl.style.display = 'block';
+  nameEl.textContent   = `📎 ${file.name} (${(file.size/1024).toFixed(1)} KB)`;
+  document.getElementById('upload-btn').disabled = false;
+  clearAlert('upload-alert');
+  document.getElementById('hash-result').innerHTML = '';
+}
+
+async function uploadDoc() {
+  if (!selectedFile) return;
+  clearAlert('upload-alert');
+  const btn  = document.getElementById('upload-btn');
+  const fd   = new FormData();
+  fd.append('file', selectedFile);
+  setLoading(btn, true);
+
+  const res  = await fetch('/api/documents/upload', { method: 'POST', body: fd });
+  const data = await res.json();
+  setLoading(btn, false, '📤 Upload Document');
+
+  if (res.ok) {
+    showToast('Document uploaded successfully!', 'success');
+    document.getElementById('hash-result').innerHTML = `
+      <div class="alert alert-success">
+        <span class="alert-icon">✅</span>
+        <div>
+          <strong>Upload successful!</strong><br>
+          <span style="font-size:.8rem;">SHA-256: <code>${data.sha256_hash}</code></span>
+        </div>
+      </div>`;
+    selectedFile = null;
+    document.getElementById('file-name').style.display = 'none';
+    btn.disabled = true;
+    await loadDocuments();
+  } else {
+    showAlert('upload-alert', data.error || 'Upload failed.', 'danger');
+  }
+}
+
+async function loadDocuments() {
+  const el  = document.getElementById('doc-list');
+  el.innerHTML = '<div class="spinner"></div>';
+  const res  = await fetch('/api/documents');
+  const data = await res.json();
+
+  if (!Array.isArray(data) || data.length === 0) {
+    el.innerHTML = `<div class="empty-state"><div class="empty-icon">📄</div><p>No documents uploaded yet.</p></div>`;
+    return;
+  }
+
+  el.innerHTML = `<div class="table-wrapper"><table>
+    <thead><tr><th>Filename</th><th>Uploaded By</th><th>Date</th></tr></thead>
+    <tbody>${data.map(d => `
+      <tr>
+        <td style="font-size:.82rem;word-break:break-all;">${escHtml(d.filename)}</td>
+        <td style="font-size:.82rem;">${escHtml(d.uploader_name)}</td>
+        <td style="white-space:nowrap;font-size:.82rem;">${formatDate(d.uploaded_at)}</td>
+      </tr>`).join('')}
+    </tbody></table></div>`;
+}
+</script>
+</body>
+</html>

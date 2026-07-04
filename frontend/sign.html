@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign Document — ProxySign</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<div id="navbar"></div>
+
+<div class="page-header">
+  <div class="container">
+    <h1>✍️ Sign Document</h1>
+    <p>Create a proxy signature on a document using your delegation</p>
+  </div>
+</div>
+
+<main class="container" style="padding:2rem 1.5rem;">
+  <div class="grid-2">
+
+    <!-- Signing Form -->
+    <div class="card">
+      <div class="card-header"><h2>Create Proxy Signature</h2></div>
+      <div id="sign-alert"></div>
+
+      <div class="form-group">
+        <label for="doc-select">Select Document</label>
+        <select id="doc-select" class="form-control">
+          <option value="">— Loading documents… —</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="del-select">Select Delegation Warrant</label>
+        <select id="del-select" class="form-control">
+          <option value="">— Loading delegations… —</option>
+        </select>
+        <div class="form-hint">Only ACTIVE delegations valid today are shown.</div>
+      </div>
+
+      <div class="alert alert-info" style="font-size:.83rem;">
+        <span class="alert-icon">🔐</span>
+        <span>
+          The proxy signature is created as:<br>
+          <code>RSA_Sign(proxy_key, SHA256(doc_hash + warrant_hash))</code>
+        </span>
+      </div>
+
+      <button class="btn btn-success btn-block" id="sign-btn" onclick="signDocument()">
+        ✍️ Sign Document
+      </button>
+
+      <div id="sign-result" style="margin-top:1rem;"></div>
+    </div>
+
+    <!-- Signature History -->
+    <div class="card">
+      <div class="card-header">
+        <h2>My Signature History</h2>
+        <button class="btn btn-secondary btn-sm" onclick="loadHistory()">↻ Refresh</button>
+      </div>
+      <div id="history-list"><div class="spinner"></div></div>
+    </div>
+
+  </div>
+</main>
+
+<script src="/js/utils.js"></script>
+<script>
+(async () => {
+  const user = await requireAuth(['proxy_signer']);
+  if (!user) return;
+  buildNavbar(user, 'sign');
+  await Promise.all([loadDocuments(), loadDelegations(), loadHistory()]);
+})();
+
+async function loadDocuments() {
+  const res  = await fetch('/api/documents');
+  const data = await res.json();
+  const sel  = document.getElementById('doc-select');
+  if (!Array.isArray(data) || data.length === 0) {
+    sel.innerHTML = '<option value="">— No documents available —</option>';
+    return;
+  }
+  sel.innerHTML = '<option value="">— Select a Document —</option>' +
+    data.map(d => `<option value="${d.id}">${escHtml(d.filename)} (${formatDate(d.uploaded_at)})</option>`).join('');
+}
+
+async function loadDelegations() {
+  const res  = await fetch('/api/delegations');
+  const data = await res.json();
+  const sel  = document.getElementById('del-select');
+  const today = new Date().toISOString().split('T')[0];
+  const active = Array.isArray(data)
+    ? data.filter(d => d.status === 'ACTIVE' && d.end_date >= today && d.start_date <= today)
+    : [];
+
+  if (active.length === 0) {
+    sel.innerHTML = '<option value="">— No active delegations —</option>';
+    return;
+  }
+  sel.innerHTML = '<option value="">— Select a Delegation —</option>' +
+    active.map(d => `<option value="${d.id}">${escHtml(d.original_name)} · ${escHtml(d.permission).substring(0,40)}… (until ${formatDate(d.end_date)})</option>`).join('');
+}
+
+async function loadHistory() {
+  const el  = document.getElementById('history-list');
+  el.innerHTML = '<div class="spinner"></div>';
+  const res  = await fetch('/api/signatures');
+  const data = await res.json();
+
+  if (!Array.isArray(data) || data.length === 0) {
+    el.innerHTML = `<div class="empty-state"><div class="empty-icon">✍️</div><p>No signatures yet.</p></div>`;
+    return;
+  }
+
+  el.innerHTML = data.map(s => `
+    <div style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:.9rem;margin-bottom:.65rem;">
+      <div style="font-weight:600;font-size:.92rem;">📄 ${escHtml(s.filename)}</div>
+      <div style="font-size:.8rem;color:var(--text-muted);margin-top:.2rem;">
+        On behalf of: <strong>${escHtml(s.original_signer_name)}</strong><br>
+        Signed: ${formatDate(s.signed_at)}<br>
+        Permission: ${escHtml(s.permission)}
+      </div>
+      <button class="btn btn-secondary btn-sm" style="margin-top:.6rem;"
+        onclick="downloadSig(${s.id})">⬇ Copy Signature</button>
+    </div>`).join('');
+}
+
+async function signDocument() {
+  clearAlert('sign-alert');
+  document.getElementById('sign-result').innerHTML = '';
+  const doc_id       = document.getElementById('doc-select').value;
+  const delegation_id = document.getElementById('del-select').value;
+  const btn           = document.getElementById('sign-btn');
+
+  if (!doc_id || !delegation_id) {
+    showAlert('sign-alert', 'Please select both a document and a delegation.', 'warning');
+    return;
+  }
+
+  setLoading(btn, true);
+  const res  = await fetch(`/api/documents/${doc_id}/sign`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ delegation_id: parseInt(delegation_id) })
+  });
+  const data = await res.json();
+  setLoading(btn, false, '✍️ Sign Document');
+
+  if (res.ok) {
+    showToast('Document signed successfully!', 'success');
+    document.getElementById('sign-result').innerHTML = `
+      <div class="alert alert-success">
+        <span class="alert-icon">✅</span>
+        <div>
+          <strong>Signed successfully!</strong><br>
+          <span style="font-size:.78rem;">Signature ID: ${data.signature_id}</span><br>
+          <span style="font-size:.78rem;word-break:break-all;">Preview: ${data.signature}</span>
+        </div>
+      </div>`;
+    await loadHistory();
+  } else {
+    showAlert('sign-alert', data.error || 'Signing failed.', 'danger');
+  }
+}
+
+async function downloadSig(sigId) {
+  const res  = await fetch(`/api/signatures/download/${sigId}`);
+  const data = await res.json();
+  if (!res.ok) { showToast('Could not fetch signature.', 'danger'); return; }
+  await navigator.clipboard.writeText(data.signature_data);
+  showToast('Signature hex copied to clipboard!', 'success');
+}
+</script>
+</body>
+</html>

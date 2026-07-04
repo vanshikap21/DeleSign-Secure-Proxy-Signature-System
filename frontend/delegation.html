@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Delegations — ProxySign</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<div id="navbar"></div>
+
+<div class="page-header">
+  <div class="container">
+    <h1>📜 Delegation Warrants</h1>
+    <p>Create and manage signing authority delegations</p>
+  </div>
+</div>
+
+<main class="container" style="padding:2rem 1.5rem;">
+  <div class="grid-2">
+
+    <!-- Create Delegation Form -->
+    <div class="card">
+      <div class="card-header"><h2>Create New Delegation</h2></div>
+
+      <div id="form-alert"></div>
+
+      <div class="form-group">
+        <label for="proxy-select">Select Proxy Signer</label>
+        <select id="proxy-select" class="form-control">
+          <option value="">— Loading proxy signers… —</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="start-date">Start Date</label>
+        <input type="date" id="start-date" class="form-control">
+      </div>
+      <div class="form-group">
+        <label for="end-date">End Date</label>
+        <input type="date" id="end-date" class="form-control">
+      </div>
+      <div class="form-group">
+        <label for="permission">Permission Description</label>
+        <textarea id="permission" class="form-control" rows="3"
+          placeholder="e.g. Authorised to sign financial documents for Q3 2024"></textarea>
+        <div class="form-hint">Describe what the proxy signer is allowed to sign.</div>
+      </div>
+
+      <div class="alert alert-info" style="font-size:.83rem;">
+        <span class="alert-icon">🔐</span>
+        <span>The delegation warrant will be digitally signed with your RSA private key before being stored.</span>
+      </div>
+
+      <button class="btn btn-primary btn-block" id="create-btn" onclick="createDelegation()">
+        📜 Create &amp; Sign Delegation
+      </button>
+    </div>
+
+    <!-- Existing Delegations -->
+    <div class="card">
+      <div class="card-header">
+        <h2>My Delegations</h2>
+        <button class="btn btn-secondary btn-sm" onclick="loadDelegations()">↻ Refresh</button>
+      </div>
+      <div id="delegations-list"><div class="spinner"></div></div>
+    </div>
+
+  </div>
+</main>
+
+<script src="/js/utils.js"></script>
+<script>
+let currentUser = null;
+
+(async () => {
+  currentUser = await requireAuth(['original_signer']);
+  if (!currentUser) return;
+  buildNavbar(currentUser, 'delegation');
+
+  // Set default dates
+  const today = new Date();
+  const tomorrow = new Date(today); tomorrow.setDate(today.getDate() + 1);
+  const nextMonth = new Date(today); nextMonth.setMonth(today.getMonth() + 1);
+  document.getElementById('start-date').value = tomorrow.toISOString().split('T')[0];
+  document.getElementById('end-date').value   = nextMonth.toISOString().split('T')[0];
+
+  await loadProxySigners();
+  await loadDelegations();
+})();
+
+async function loadProxySigners() {
+  const res  = await fetch('/api/proxy-signers');
+  const data = await res.json();
+  const sel  = document.getElementById('proxy-select');
+  if (!Array.isArray(data) || data.length === 0) {
+    sel.innerHTML = '<option value="">— No proxy signers registered —</option>';
+    return;
+  }
+  sel.innerHTML = '<option value="">— Select a Proxy Signer —</option>' +
+    data.map(u => `<option value="${u.id}">${escHtml(u.name)} (${escHtml(u.email)})</option>`).join('');
+}
+
+async function loadDelegations() {
+  const listEl = document.getElementById('delegations-list');
+  listEl.innerHTML = '<div class="spinner"></div>';
+  const res  = await fetch('/api/delegations');
+  const data = await res.json();
+
+  if (!Array.isArray(data) || data.length === 0) {
+    listEl.innerHTML = `<div class="empty-state"><div class="empty-icon">📜</div><p>No delegations yet. Create one!</p></div>`;
+    return;
+  }
+
+  listEl.innerHTML = data.map(d => `
+    <div style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:1rem;margin-bottom:.75rem;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:.5rem;">
+        <div>
+          <div style="font-weight:600;">🤝 ${escHtml(d.proxy_name)}</div>
+          <div style="font-size:.82rem;color:var(--text-muted);">${escHtml(d.proxy_email)}</div>
+          <div style="font-size:.83rem;margin-top:.4rem;">${escHtml(d.permission)}</div>
+          <div style="font-size:.78rem;color:var(--text-muted);margin-top:.3rem;">
+            ${formatDate(d.start_date)} → ${formatDate(d.end_date)}
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:.4rem;align-items:flex-end;">
+          ${statusBadge(d.status)}
+          ${d.status === 'ACTIVE' ? `<button class="btn btn-danger btn-sm" onclick="revoke(${d.id})">Revoke</button>` : ''}
+        </div>
+      </div>
+    </div>`).join('');
+}
+
+async function createDelegation() {
+  clearAlert('form-alert');
+  const proxy_signer_id = document.getElementById('proxy-select').value;
+  const start_date      = document.getElementById('start-date').value;
+  const end_date        = document.getElementById('end-date').value;
+  const permission      = document.getElementById('permission').value.trim();
+  const btn             = document.getElementById('create-btn');
+
+  if (!proxy_signer_id || !start_date || !end_date || !permission) {
+    showAlert('form-alert', 'All fields are required.', 'warning');
+    return;
+  }
+  if (end_date <= start_date) {
+    showAlert('form-alert', 'End date must be after start date.', 'warning');
+    return;
+  }
+
+  setLoading(btn, true);
+  const res  = await fetch('/api/delegations', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ proxy_signer_id: parseInt(proxy_signer_id), start_date, end_date, permission })
+  });
+  const data = await res.json();
+  setLoading(btn, false, '📜 Create & Sign Delegation');
+
+  if (res.ok) {
+    showToast('Delegation created and signed successfully!', 'success');
+    document.getElementById('permission').value = '';
+    await loadDelegations();
+  } else {
+    showAlert('form-alert', data.error || 'Failed to create delegation.', 'danger');
+  }
+}
+
+async function revoke(id) {
+  if (!confirm('Are you sure you want to revoke this delegation? This cannot be undone.')) return;
+  const res  = await fetch(`/api/delegations/${id}/revoke`, { method: 'POST' });
+  const data = await res.json();
+  if (res.ok) { showToast('Delegation revoked.', 'success'); loadDelegations(); }
+  else showToast(data.error || 'Revocation failed.', 'danger');
+}
+</script>
+</body>
+</html>

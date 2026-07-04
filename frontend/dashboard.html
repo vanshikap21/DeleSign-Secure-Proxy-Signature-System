@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard — ProxySign</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<div id="navbar"></div>
+
+<div class="page-header">
+  <div class="container">
+    <h1>Dashboard</h1>
+    <p id="header-subtitle">Welcome back! Here's your overview.</p>
+  </div>
+</div>
+
+<main class="container" style="padding:2rem 1.5rem;">
+
+  <!-- Stat Cards -->
+  <div class="stat-cards" id="stat-cards">
+    <div class="stat-card">
+      <div class="stat-icon blue">📜</div>
+      <div>
+        <div class="stat-value" id="stat-delegations">—</div>
+        <div class="stat-label">Active Delegations</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon purple">📄</div>
+      <div>
+        <div class="stat-value" id="stat-documents">—</div>
+        <div class="stat-label">Documents</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon green">✍️</div>
+      <div>
+        <div class="stat-value" id="stat-signatures">—</div>
+        <div class="stat-label">Signatures</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon orange">🔍</div>
+      <div>
+        <div class="stat-value">∞</div>
+        <div class="stat-label">Verifications</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick Actions -->
+  <div class="card" style="margin-bottom:1.5rem;">
+    <div class="card-header"><h2>Quick Actions</h2></div>
+    <div id="quick-actions" style="display:flex;flex-wrap:wrap;gap:.75rem;"></div>
+  </div>
+
+  <!-- Recent Activity -->
+  <div class="grid-2">
+    <div class="card" id="section-delegations">
+      <div class="card-header"><h2>Recent Delegations</h2></div>
+      <div id="recent-delegations"><div class="spinner"></div></div>
+    </div>
+    <div class="card" id="section-documents">
+      <div class="card-header"><h2>Recent Documents</h2></div>
+      <div id="recent-documents"><div class="spinner"></div></div>
+    </div>
+  </div>
+
+</main>
+
+<script src="/js/utils.js"></script>
+<script>
+(async () => {
+  const user = await requireAuth();
+  if (!user) return;
+
+  document.getElementById('header-subtitle').textContent =
+    `Welcome back, ${user.name}! You are logged in as ${formatRole(user.role)}.`;
+  buildNavbar(user, 'dashboard');
+
+  // Quick actions based on role
+  const qa = document.getElementById('quick-actions');
+  if (user.role === 'original_signer') {
+    qa.innerHTML = `
+      <a href="/delegation.html" class="btn btn-primary">📜 Create Delegation</a>
+      <a href="/upload.html"     class="btn btn-secondary">📤 Upload Document</a>
+      <a href="/verify.html"     class="btn btn-secondary">🔍 Verify Signature</a>`;
+  } else {
+    qa.innerHTML = `
+      <a href="/sign.html"   class="btn btn-primary">✍️ Sign Document</a>
+      <a href="/verify.html" class="btn btn-secondary">🔍 Verify Signature</a>`;
+  }
+
+  // Load stats and recent items in parallel
+  const [delegations, documents, signatures] = await Promise.all([
+    fetch('/api/delegations').then(r => r.json()),
+    fetch('/api/documents').then(r => r.json()),
+    fetch('/api/signatures').then(r => r.json()),
+  ]);
+
+  const activeDel = Array.isArray(delegations) ? delegations.filter(d => d.status === 'ACTIVE').length : 0;
+  document.getElementById('stat-delegations').textContent = activeDel;
+  document.getElementById('stat-documents').textContent  = Array.isArray(documents)  ? documents.length  : 0;
+  document.getElementById('stat-signatures').textContent = Array.isArray(signatures) ? signatures.length : 0;
+
+  // Recent delegations
+  const delEl = document.getElementById('recent-delegations');
+  if (!Array.isArray(delegations) || delegations.length === 0) {
+    delEl.innerHTML = `<div class="empty-state"><div class="empty-icon">📜</div><p>No delegations yet.</p></div>`;
+  } else {
+    delEl.innerHTML = `<div class="table-wrapper"><table>
+      <thead><tr><th>Person</th><th>Status</th><th>Expires</th></tr></thead>
+      <tbody>${delegations.slice(0,5).map(d => `
+        <tr>
+          <td>${escHtml(d.proxy_name || d.original_name || '—')}</td>
+          <td>${statusBadge(d.status)}</td>
+          <td>${formatDate(d.end_date)}</td>
+        </tr>`).join('')}
+      </tbody></table></div>`;
+  }
+
+  // Recent documents
+  const docEl = document.getElementById('recent-documents');
+  if (!Array.isArray(documents) || documents.length === 0) {
+    docEl.innerHTML = `<div class="empty-state"><div class="empty-icon">📄</div><p>No documents yet.</p></div>`;
+  } else {
+    docEl.innerHTML = `<div class="table-wrapper"><table>
+      <thead><tr><th>Filename</th><th>Uploaded</th></tr></thead>
+      <tbody>${documents.slice(0,5).map(d => `
+        <tr>
+          <td style="word-break:break-all;font-size:.82rem;">${escHtml(d.filename)}</td>
+          <td style="white-space:nowrap;">${formatDate(d.uploaded_at)}</td>
+        </tr>`).join('')}
+      </tbody></table></div>`;
+  }
+})();
+</script>
+</body>
+</html>
